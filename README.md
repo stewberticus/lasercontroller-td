@@ -1,5 +1,7 @@
 # LaserController for TouchDesigner
 
+**Only works with the LaserCube Ultra MK2.** It was developed for and used with that model alone. The controller refuses to start output on any other LaserCube, and it does not support other laser brands.
+
 Draw TouchDesigner geometry with a LaserCube Ultra MK2 over the network. Connect a SOP, check the preview, then stream it to the laser. No extra software to install.
 
 ![Preview of the demo drawing with its draw order and refresh rate](docs/preview.png)
@@ -53,7 +55,7 @@ The `session` output records why the last session ended. The `device` output inc
 ## What has been tested
 
 - Built with TouchDesigner 2025.33230 on macOS. Windows is untested.
-- Used with an Ultra MK2 (model 10, firmware 1.17). Other LaserCube models are refused.
+- Used with one laser: an Ultra MK2 (model 10, firmware 1.17).
 - Recovery from freezes, new in 0.8.1-rc.2, has only been tested against a simulated laser.
 
 ## Development
