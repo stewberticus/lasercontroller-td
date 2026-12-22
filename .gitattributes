@@ -1,0 +1,4 @@
+*.toe binary
+*.tox binary
+src/**/*.py text eol=lf
+tools/build_tox.py text eol=lf

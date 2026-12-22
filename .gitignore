@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+.vscode/
+Backup/
+CrashAutoSave.*
+*.[0-9]*.toe
+*.toe.dir/
+*.tox.dir/
+*.toc
+*.pcap*
