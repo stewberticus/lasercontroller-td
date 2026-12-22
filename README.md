@@ -25,7 +25,6 @@ Drag these into your own project.
 | File | What it does |
 | --- | --- |
 | `components/LaserController.tox` | Previews a SOP and streams it to the laser |
-| `components/LaserPreview.tox` | The preview alone, with no network code |
 | `components/AudioReactive.tox` | Turns audio into `low`, `mid` and `high` channels from 0 to 1 |
 | `components/AtomGeoReactive.tox` | Three orbiting loops that react to those channels |
 

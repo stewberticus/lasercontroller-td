@@ -87,9 +87,6 @@ def build(host):
     laser.par.Scale = .7
     view = _node(host, 'nullTOP', 'preview', 1130, 0)
     view.inputConnectors[0].connect(laser.outputConnectors[1])
-    for i, (kind, name, port) in enumerate([('nullDAT', 'validation', 3), ('nullDAT', 'device', 4),
-                                            ('nullDAT', 'session', 5)]):
-        _node(host, kind, name, 1130, -180 - 130 * i).inputConnectors[0].connect(laser.outputConnectors[port])
     view.viewer = laser.viewer = bands.viewer = True
     host.par.opviewer = './preview'
     assert laser.par.Mode.eval() == 'preview'

@@ -33,13 +33,6 @@ def _check_channels(comp, out):
     return values
 
 
-def _check_viewer(host):
-    viewer = host.op('nested/Inspector')
-    _check_channels(viewer, host.op('nested/numbers'))
-    assert host.op('nested/display').width == 1152
-    return viewer.op('runtime').module.snapshot
-
-
 def _report(host):
     for comp in _instances(host):
         print(comp.path, comp.par.Mode.eval(), comp.par.State.eval(),
@@ -72,18 +65,6 @@ def load(host):
             comp.inputConnectors[0].connect(circle)
             diagnostics = owner.create('nullCHOP', 'diagnostics')
             diagnostics.inputConnectors[0].connect(comp.outputConnectors[2])
-        path = Path(folder) / 'LaserPreview.tox'
-        copyfile(ROOT / 'components' / path.name, path)
-        viewer = nested.loadTox(str(path))
-        viewer.name = 'Inspector'
-        assert viewer.currentPage.name == 'Preview'
-        assert not {'Mode', 'Start', 'Stop', 'Laserip'}.intersection(p.name for p in viewer.customPars)
-        assert all(viewer.op(name) is None for name in ('controller', 'transport', 'controls'))
-        viewer.inputConnectors[0].connect(nested.op('source'))
-        viewer.par.Scale = .75
-        for index, (kind, name) in enumerate([('nullTOP', 'display'), ('nullCHOP', 'numbers')]):
-            out = nested.create(kind, name)
-            out.inputConnectors[0].connect(viewer.outputConnectors[index])
     a, b = _instances(host)
     assert _engine(a) is not _engine(b)
     a.par.Scale = .25
@@ -105,17 +86,8 @@ def simulate(host):
     a, b = _instances(host)
     _report(host)
     assert 0 < int(a.par.Samples.eval()) < int(b.par.Samples.eval())
-    viewer = host.op('nested/Inspector')
-    assert _check_viewer(host).packed == _engine(b).repeat.packed
-    shared = _check_channels(b, host.op('nested/diagnostics'))
-    assert shared['simulated'] == shared['error'] == 0
-    for name, value in shared.items():
-        if name not in ('planms', 'renderms'):
-            assert host.op('nested/numbers')[name].eval() == value, name
-    _pixels(viewer)
-    viewer.par.Holdpreview = True
-    viewer.par.Scale = .3
-    viewer.par.Quality = 60
+    values = _check_channels(b, host.op('nested/diagnostics'))
+    assert values['simulated'] == values['error'] == 0
     for comp in (a, b):
         assert comp.par.State.eval() == 'Preview'
         assert comp.op('out1').numPoints == 40
@@ -137,13 +109,6 @@ def disconnect(host):
         assert rt.snapshot is rt.engine.started
     assert _check_channels(a, host.op('diagnostics'))['simulated'] == 1
     assert _check_channels(b, host.op('nested/diagnostics'))['simulated'] == 1
-    viewer = host.op('nested/Inspector')
-    held = _check_viewer(host)
-    assert host.op('nested/numbers')['renderms'].eval() > 0
-    assert host.op('nested/numbers')['qualitypct'].eval() == 70
-    assert held.packed == _engine(b).repeat.packed
-    assert held.packed != _engine(viewer).repeat.packed
-    viewer.inputConnectors[0].disconnect()
     a.inputConnectors[0].disconnect()
 
 
@@ -154,12 +119,7 @@ def reconnect(host):
     assert _engine(b).enabled
     assert a.op('runtime').module.snapshot is None
     assert int(a.par.Cyclesamples.eval()) == 0
-    assert _check_viewer(host) is None
     assert not any(_check_channels(a, host.op('diagnostics')).values())
-    assert not any(c.eval() for c in host.op('nested/numbers').chans())
-    viewer = host.op('nested/Inspector')
-    viewer.par.Holdpreview = False
-    viewer.inputConnectors[0].connect(host.op('nested/source'))
     a.inputConnectors[0].connect(host.op('source'))
     b.par.Stop.pulse()
 
@@ -167,10 +127,7 @@ def reconnect(host):
 def check(host):
     a, b = _instances(host)
     _report(host)
-    cycle = _check_viewer(host)
-    assert host.op('nested/numbers')['qualitypct'].eval() == 60
     assert _check_channels(b, host.op('nested/diagnostics'))['simulated'] == 0
-    assert 0 < len(cycle.packed) < len(_engine(b).repeat.packed)
     for comp in (a, b):
         assert _engine(comp).link is None and not _engine(comp).enabled
         assert comp.par.State.eval().startswith('Disarmed')
@@ -181,14 +138,12 @@ def check(host):
 def budget(host):
     """Exercise the same parallel-line fixture as tests/test_budget.py with native SOPs."""
     stage = host.create('baseCOMP', 'Budget')
-    components = []
-    for name, index in [('LaserPreview', 1), ('LaserController', 2)]:
-        comp = stage.loadTox(str(ROOT / 'components' / (name + '.tox')))
-        out = stage.create('nullCHOP', name + '_metrics')
-        out.inputConnectors[0].connect(comp.outputConnectors[index])
-        report = stage.create('nullDAT', name + '_report')
-        report.inputConnectors[0].connect(comp.outputConnectors[index + 1])
-        components.append((comp, out))
+    comp = stage.loadTox(str(ROOT / 'components' / 'LaserController.tox'))
+    out = stage.create('nullCHOP', 'metrics')
+    out.inputConnectors[0].connect(comp.outputConnectors[2])
+    report = stage.create('nullDAT', 'report')
+    report.inputConnectors[0].connect(comp.outputConnectors[3])
+    runtime = comp.op('runtime').module
 
     for count in (6, 12):
         paths = stage.create('mergeSOP', 'paths' + str(count))
@@ -197,44 +152,37 @@ def budget(host):
             line.par.pax, line.par.pbx = -.8, .8
             line.par.pay = line.par.pby = .8 - 1.6 * i / (count - 1)
             line.outputConnectors[0].connect(paths)
-        for comp, out in components:
-            comp.inputConnectors[0].disconnect()
-            comp.inputConnectors[0].connect(paths)
-            comp.par.Quality = 70
-            comp.par.Scale = 1
-            runtime = comp.op('runtime').module
-            runtime.tick(comp)
-            values = _check_channels(comp, out)
-            print(comp.name, count, 'lines', values['samples'], 'samples', values['refreshhz'], 'Hz')
-            assert values['runs'] == count and values['qualitypct'] == 70, values
-            assert (values['loadpct'] >= 100) == (count == 12) and not values['error'], values
-            report = stage.op(comp.name + '_report')
-            assert report[1, 1].val == ('spacing_limit' if count == 12 else 'ready'), report.text
-            assert abs(float(report[1, 9].val) - values['loadpct']) < .01
-        assert _engine(components[0][0]).repeat.packed == _engine(components[1][0]).repeat.packed
-
-    for comp, out in components:
-        runtime = comp.op('runtime').module
-        comp.par.Autostep = False
-        runtime.tick(comp)
-        values = _check_channels(comp, out)
-        assert values['qualitypct'] == 0 and values['litstep'] > 0
-        comp.par.Holdpreview = True
-        comp.par.Scale = 2  # Clip the crossing lines to the field.
-        runtime.tick(comp)
-        values = _check_channels(comp, out)
-        assert values['error'] == 0 and values['valid'] == 1 and values['samples'] > 0, values
-        report = stage.op(comp.name + '_report')
-        assert report[1, 1].val == 'bounds' and report[1, 2].val == report[1, 3].val == '0'
-        assert comp.par.Location.eval() == 'Primitive 0, vertex 0'
-        assert 'Scale' in comp.par.Fix.eval()
-        comp.par.Holdpreview = False
+        comp.inputConnectors[0].disconnect()
+        comp.inputConnectors[0].connect(paths)
+        comp.par.Quality = 70
         comp.par.Scale = 1
-        comp.par.Autostep = True
         runtime.tick(comp)
         values = _check_channels(comp, out)
-        assert values['valid'] == 1 and values['error'] == 0 and values['loadpct'] >= 100
-        assert report[1, 1].val == 'spacing_limit'
+        print(comp.name, count, 'lines', values['samples'], 'samples', values['refreshhz'], 'Hz')
+        assert values['runs'] == count and values['qualitypct'] == 70, values
+        assert (values['loadpct'] >= 100) == (count == 12) and not values['error'], values
+        assert report[1, 1].val == ('spacing_limit' if count == 12 else 'ready'), report.text
+        assert abs(float(report[1, 9].val) - values['loadpct']) < .01
+
+    comp.par.Autostep = False
+    runtime.tick(comp)
+    values = _check_channels(comp, out)
+    assert values['qualitypct'] == 0 and values['litstep'] > 0
+    comp.par.Holdpreview = True
+    comp.par.Scale = 2  # Clip the crossing lines to the field.
+    runtime.tick(comp)
+    values = _check_channels(comp, out)
+    assert values['error'] == 0 and values['valid'] == 1 and values['samples'] > 0, values
+    assert report[1, 1].val == 'bounds' and report[1, 2].val == report[1, 3].val == '0'
+    assert comp.par.Location.eval() == 'Primitive 0, vertex 0'
+    assert 'Scale' in comp.par.Fix.eval()
+    comp.par.Holdpreview = False
+    comp.par.Scale = 1
+    comp.par.Autostep = True
+    runtime.tick(comp)
+    values = _check_channels(comp, out)
+    assert values['valid'] == 1 and values['error'] == 0 and values['loadpct'] >= 100
+    assert report[1, 1].val == 'spacing_limit'
     _report(host)
 
 

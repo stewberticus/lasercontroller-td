@@ -1,5 +1,5 @@
 {
-  "tools/build_tox.py": "fb85fe543009f411388457dd3fbc59ebfdeff2dbc7cb708a3492c9a26f6f2482",
+  "tools/build_tox.py": "1dad21b66c6957156d08eaf4c3f831f3541ca077e433925349f40b9c99d0a30b",
   "src/lasercontroller/__init__.py": "6029f833a3397487486b1ebba8f6dd3ac28ca55988af74fdf32dd3d38cb84b5e",
   "src/lasercontroller/callbacks/controls.py": "374636617dd017e16019c049d2b47024887976661d95da57406b9ee7b0c143d3",
   "src/lasercontroller/callbacks/frame.py": "9f0366478b1790b96282a291b21d301d7c8c0b6456cc5c98c6b0fd6281ac6533",
@@ -16,6 +16,5 @@
   "src/lasercontroller/transport.py": "9d2675bd27d40a0559dc5ba76a128ef05699d0f4588da3de7f2aa607eb8b9f91",
   "src/lasercontroller/typography.py": "5d2773a7a9fc3f34220c82595170044cfe1cc67f452ce5bc32e1ee523558f739",
   "src/lasercontroller/ui_font.py": "e15e75e9bdb01a890e6c8b3ec1fee52a1e7287525ef40ddbd85f8bd5d621b73d",
-  "components/LaserController.tox": "f7ac32a9cedf28fd34debe3b7c77bb9b7b83b47c480f3782eaff0551c5ef03dd",
-  "components/LaserPreview.tox": "d9ae811437c334a31ce27138213648d36e9bffb510b560b177e6bc6c58d30084"
+  "components/LaserController.tox": "f7ac32a9cedf28fd34debe3b7c77bb9b7b83b47c480f3782eaff0551c5ef03dd"
 }

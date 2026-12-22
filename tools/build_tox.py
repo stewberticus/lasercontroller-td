@@ -8,17 +8,13 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src' / 'lasercontroller'
 COMPONENT = ROOT / 'components' / 'LaserController.tox'
-PREVIEW = COMPONENT.with_name('LaserPreview.tox')
 MANIFEST = COMPONENT.with_name('manifest.json')
 MODULES = ('ui_font', 'typography', 'checks', 'optimize', 'planner', 'geometry', 'transport', 'scan', 'qualification', 'controller', 'runtime')
 CALLBACKS = ('controls', 'watch', 'frame', 'scope')
-PREVIEW_MODULES = ('ui_font', 'typography', 'checks', 'optimize', 'planner', 'geometry', 'scan', 'runtime')
-PREVIEW_CALLBACKS = ('watch', 'frame', 'scope')
-ARTIFACTS = (COMPONENT, PREVIEW)
 
 
 def manifest():
-    files = [Path(__file__).resolve(), *sorted(SOURCE.rglob('*.py')), *ARTIFACTS]
+    files = [Path(__file__).resolve(), *sorted(SOURCE.rglob('*.py')), COMPONENT]
     return {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in files}
 
@@ -109,12 +105,9 @@ def _optimization(page):
     retrace.help = 'Draw the route forward, then in reverse. This removes the dark return trip between drawings.'
 
 
-def _parameters(comp, preview_only):
-    if not preview_only:
-        _output_parameters(comp)
+def _parameters(comp):
+    _output_parameters(comp)
     preview = comp.appendCustomPage('Preview')
-    if preview_only:
-        _state(preview)
     view = preview.appendMenu('Previewview', label='View')[0]
     view.menuNames = ['order', 'density', 'rgb']
     view.menuLabels = ['Draw order', 'Sample density', 'Point color']
@@ -124,8 +117,7 @@ def _parameters(comp, preview_only):
     playback.menuLabels = ['Full drawing', 'Slow sweep', 'Inspect sample']
     playback.default = playback.val = 'full'
     hold = preview.appendToggle('Holdpreview', label='Freeze Preview')[0]
-    hold.help = ('Hold this drawing and its metrics while the input changes.' if preview_only else
-                 'Hold this drawing for inspection. Geometry and output keep updating.')
+    hold.help = 'Hold this drawing for inspection. Geometry and output keep updating.'
     duration = _number(preview, 'Sweepseconds', 'Seconds per Sweep', 5., .5, 30)
     duration.enableExpr = "me.par.Playback.eval() == 'sweep'"
     index = _number(preview, 'Sampleindex', 'Sample Index', 1, 1, 20000, True)
@@ -147,8 +139,6 @@ def _parameters(comp, preview_only):
     color = geo.appendToggle('Pointcolor', label='Use Point Color (Cd)')[0]
     color.default = color.val = True
     sampling = comp.appendCustomPage('Sampling')
-    if preview_only:
-        _number(sampling, 'Rate', 'Sample Rate (pps)', 35000, 1000, 35000, True)
     auto = sampling.appendToggle('Autostep', label='Auto Step')[0]
     auto.default = auto.val = True
     quality = _number(sampling, 'Quality', 'Quality (%)', 70., 0, 100)
@@ -167,11 +157,9 @@ def _parameters(comp, preview_only):
     dedup.default = dedup.val = True
     _optimization(sampling)
     diag = comp.appendCustomPage('Diagnostics')
-    fields = [('Contours', 'Contours'), ('Samples', 'Path Samples')]
-    if not preview_only:
-        fields.extend([('Packets', 'Packets Sent'), ('Drawings', 'Drawings Sent'),
-                       ('Buffer', 'Free / Capacity')])
-    fields.extend([
+    fields = [
+        ('Contours', 'Contours'), ('Samples', 'Path Samples'),
+        ('Packets', 'Packets Sent'), ('Drawings', 'Drawings Sent'), ('Buffer', 'Free / Capacity'),
         ('Cyclesamples', 'Preview Cycle Samples'), ('Litsamples', 'Lit Samples'),
         ('Blanksamples', 'Blank Samples'), ('Estimatedhz', 'Estimated Refresh (Hz)'),
         ('Activelit', 'Planned Lit Step'), ('Activeblank', 'Planned Blank Step'), ('Deviceload', 'Device Rate / Queue'),
@@ -180,7 +168,7 @@ def _parameters(comp, preview_only):
         ('Severity', 'Input Validation'), ('Issue', 'Finding'), ('Location', 'Location'), ('Fix', 'Next Step'),
         ('Simplified', 'Vertices Simplified'), ('Plannedvertices', 'Planned Vertices'),
         ('Blanktravel', 'Preview Blank Distance')
-    ])
+    ]
     status = comp.op('status')
     status.appendRow(('State', 'No geometry'))
     for index, (name, label) in enumerate(fields, 1):
@@ -214,7 +202,7 @@ def _callback(comp, name, kind, x, **params):
     return node
 
 
-def _metrics(comp, order):
+def _metrics(comp):
     counts = _node(comp, 'constantCHOP', 'counts', -80, -1010)
     names = comp.op('scan').module.metrics(None)
     counts.seq.const.numBlocks = len(names)
@@ -223,36 +211,33 @@ def _metrics(comp, order):
         setattr(counts.par, f'const{index}value', 0)
     output = _node(comp, 'outCHOP', 'metrics', 370, -1010)
     output.par.label = 'Diagnostics'
-    output.par.connectorder = order
+    output.par.connectorder = 2
     output.inputConnectors[0].connect(counts)
 
 
-def create_controller(host, preview_only=False):
-    name = 'LaserPreview' if preview_only else 'LaserController'
-    comp = _node(host, 'baseCOMP', name, 1800 if preview_only else 0, 0)
+def create_controller(host):
+    comp = _node(host, 'baseCOMP', 'LaserController', 0, 0)
     source = _node(comp, 'inSOP', 'in1', -400, 0)
     source.par.label = 'Polygon Geometry'
-    if not preview_only:
-        output = _node(comp, 'outSOP', 'out1', 400, 0)
-        output.par.label = 'Source Geometry'
-        output.inputConnectors[0].connect(source)
+    output = _node(comp, 'outSOP', 'out1', 400, 0)
+    output.par.label = 'Source Geometry'
+    output.inputConnectors[0].connect(source)
     status = _node(comp, 'tableDAT', 'status', 0, 0)
     status.clear()
-    _parameters(comp, preview_only)
-    for i, name in enumerate(PREVIEW_MODULES if preview_only else MODULES):
+    _parameters(comp)
+    for i, name in enumerate(MODULES):
         node = _node(comp, 'textDAT', name, -520 + 260*i, -240)
         node.par.language = 'python'
         node.text = embedded(name)
-    _metrics(comp, 1 if preview_only else 2)
+    _metrics(comp)
     report = _node(comp, 'tableDAT', 'report', -80, -1240)
     validation = _node(comp, 'outDAT', 'validation', 370, -1240)
     validation.par.label = 'Geometry Validation'
-    validation.par.connectorder = 2 if preview_only else 3
+    validation.par.connectorder = 3
     validation.inputConnectors[0].connect(report)
-    if not preview_only:
-        _device(comp)
-        _callback(comp, 'controls', 'parameterexecuteDAT', -260, op='..',
-                  pars='Connect Start Stop Mode Laserip Rate', builtin=False, onpulse=True, valuechange=True)
+    _device(comp)
+    _callback(comp, 'controls', 'parameterexecuteDAT', -260, op='..',
+              pars='Connect Start Stop Mode Laserip Rate', builtin=False, onpulse=True, valuechange=True)
     _callback(comp, 'watch', 'opexecuteDAT', 0, op='..', destroy=True, wirechange=True, flagchange=True)
     _callback(comp, 'frame', 'executeDAT', 260, frameend=True, exit=True,
               start=True, playstatechange=True, projectpresave=True)
@@ -265,12 +250,12 @@ def create_controller(host, preview_only=False):
     image.par.resolutionw, image.par.resolutionh = 1152, 768
     top = _node(comp, 'outTOP', 'preview', 370, -780)
     top.par.label = 'Scan Preview'
-    top.par.connectorder = 0 if preview_only else 1
+    top.par.connectorder = 1
     top.inputConnectors[0].connect(image)
     comp.par.opviewer = './preview'
     comp.nodeWidth, comp.nodeHeight = 450, 300
     comp.viewer = True
-    comp.currentPage = 'Preview' if preview_only else 'Output'
+    comp.currentPage = 'Output'
     comp.op('runtime').module.tick(comp)
     return comp
 
@@ -282,9 +267,5 @@ def build(host):
     assert comp.par.Mode.eval() == 'preview' and comp.par.State.eval() == 'No geometry'
     assert not comp.errors(recurse=True), comp.errors(recurse=True)
     comp.save(str(COMPONENT), createFolders=True)
-    viewer = create_controller(host, preview_only=True)
-    assert viewer.par.State.eval() == 'No geometry'
-    assert not viewer.errors(recurse=True), viewer.errors(recurse=True)
-    viewer.save(str(PREVIEW), createFolders=True)
     MANIFEST.write_text(json.dumps(manifest(), indent=2) + '\n', encoding='utf-8')
-    return tuple(str(path) for path in ARTIFACTS)
+    return str(COMPONENT)

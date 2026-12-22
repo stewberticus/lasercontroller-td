@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Removed `LaserPreview.tox`. LaserController has the same preview and opens no network connection in **Preview only** mode.
+
 ## 0.8.1-rc.2
 
 First public release.
